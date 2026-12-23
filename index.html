@@ -1,0 +1,2098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lesson 16: Relative Positions of a Line and a Circle (3D Interactive)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f7fb;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Subtle grid canvas backdrop */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(circle at 30% 45%, rgba(79, 70, 229, 0.08), transparent 55%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Mathematical Typography */
+    .math-font {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Custom Scrollbar */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(241, 245, 249, 0.7);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.55);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.8);
+    }
+
+    /* Audio Soundwave Indicator */
+    @keyframes wavePulse {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1.25); }
+    }
+    .wave-bar {
+      display: inline-block;
+      width: 3px;
+      height: 12px;
+      background-color: currentColor;
+      border-radius: 2px;
+      animation: wavePulse 0.65s infinite ease-in-out;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+
+    /* Projected 3D Node Badges */
+    .node-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      z-index: 6;
+    }
+    .node-badge:hover {
+      transform: translate(-50%, -56%) scale(1.06);
+    }
+
+    /* 3D Flashcard Flip Mechanics */
+    .flashcard-scene {
+      perspective: 1100px;
+    }
+    .flashcard-card {
+      position: relative;
+      width: 100%;
+      min-height: 255px;
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform-style: preserve-3d;
+    }
+    .flashcard-card.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .flashcard-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .flashcard-back {
+      transform: rotateY(180deg);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Scene Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Projected 3D Node Badges Layer -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Top Navigation & Language / Speech Controls -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-lg rounded-2xl px-3.5 py-2.5">
+    <!-- Brand & Lesson Title -->
+    <div class="flex items-center gap-2.5">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 via-indigo-600 to-emerald-600 text-white flex items-center justify-center font-extrabold text-xs shadow-md shrink-0 math-font">
+        d &perp; R
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+            Math 9 • 3D Interactive
+          </span>
+          <span id="speaking-badge" class="hidden items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="wave-bar"></span>
+            <span class="ml-1" id="speaking-text">Speaking...</span>
+          </span>
+        </div>
+        <h1 id="header-title" class="text-sm sm:text-base font-extrabold text-slate-800 leading-tight mt-0.5">
+          Lesson 16: Relative Positions of a Line and a Circle
+        </h1>
+      </div>
+    </div>
+
+    <!-- Language Mode, Speech & View Controls -->
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <!-- Language Switcher -->
+      <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="group" aria-label="Language Mode">
+        <button type="button" data-action="set-lang" data-lang="en" id="btn-lang-en" class="lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900">
+          🇬🇧 English
+        </button>
+        <button type="button" data-action="set-lang" data-lang="bi" id="btn-lang-bi" class="lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-indigo-600 text-white shadow-sm">
+          🌐 Song ngữ (EN-VI)
+        </button>
+        <button type="button" data-action="set-lang" data-lang="vi" id="btn-lang-vi" class="lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900">
+          🇻🇳 Tiếng Việt
+        </button>
+      </div>
+
+      <!-- Speech Rate Button -->
+      <button type="button" data-action="toggle-rate" id="btn-rate" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition" title="Toggle reading speed / Đổi tốc độ đọc">
+        <span>🔊</span>
+        <span id="rate-label">1.0x</span>
+      </button>
+
+      <!-- Auto-Read Toggle -->
+      <button type="button" data-action="toggle-autoread" id="btn-autoread" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white border border-emerald-700 text-xs font-bold shadow-xs transition" title="Auto-read when clicking cards / Tự động đọc khi chọn">
+        <span>🎙️</span>
+        <span id="autoread-label">Auto: ON</span>
+      </button>
+
+      <!-- Reset 3D Camera -->
+      <button type="button" data-action="reset-camera" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition" title="Reset 3D View / Đặt lại góc nhìn">
+        <span>🎯</span>
+        <span class="hidden sm:inline" id="btn-reset-label">Reset View</span>
+      </button>
+
+      <!-- Drawer Toggle -->
+      <button type="button" data-action="toggle-drawer" id="btn-toggle-drawer" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+        <span id="drawer-toggle-icon">📖</span>
+        <span id="drawer-toggle-label">Hide Panel</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Bottom-Left 3D Island Navigation Bar -->
+  <nav id="bottom-nav" class="fixed bottom-3 left-3 z-20 flex flex-col gap-1.5 max-w-[calc(100vw-1.5rem)] lg:max-w-[54vw]">
+    <div class="flex flex-wrap items-center gap-1.5 bg-white/92 backdrop-blur-md p-1.5 rounded-2xl border border-slate-200/90 shadow-lg">
+      <button type="button" data-action="focus-node" data-node="core" id="nav-core" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-indigo-600 text-white shadow-sm transition">
+        <span>🌐</span> <span data-en="Overview" data-vi="Tổng quan">Overview</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="criterion" id="nav-criterion" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition">
+        <span>🟠</span> <span data-en="1. Tangent Criterion" data-vi="1. Dấu hiệu tiếp tuyến">1. Tangent Criterion</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="positions" id="nav-positions" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition">
+        <span>🔵</span> <span data-en="2. 3 Relative Positions" data-vi="2. 3 Vị trí tương đối">2. 3 Relative Positions</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="tangents" id="nav-tangents" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition">
+        <span>🟢</span> <span data-en="3. Two Tangents" data-vi="3. 2 Tiếp tuyến cắt nhau">3. Two Tangents</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="vocab" id="nav-vocab" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition">
+        <span>🟣</span> <span data-en="4. Vocab Cards (8)" data-vi="4. Thẻ Từ Vựng (8)">4. Vocab Cards (8)</span>
+      </button>
+      <button type="button" data-action="focus-node" data-node="lab" id="nav-lab" class="node-nav-btn px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">
+        <span>⭕</span> <span data-en="5. 3D Tangent Lab" data-vi="5. Phòng TN Tiếp Tuyến">5. 3D Tangent Lab</span>
+      </button>
+    </div>
+    <div id="hint-bar" class="hidden sm:flex items-center gap-2 text-[11px] font-medium text-slate-600 bg-white/85 backdrop-blur-sm px-3 py-1 rounded-xl border border-slate-200/80 w-fit shadow-xs">
+      🖱️ Drag to rotate 360° • Scroll to zoom • Click any 3D island, flashcard, or speaker 🔊 to listen
+    </div>
+  </nav>
+
+  <!-- Right Side Interactive Learning & Flashcard Drawer -->
+  <aside id="study-drawer" class="fixed top-20 bottom-3 right-3 z-20 w-[calc(100vw-1.5rem)] sm:w-[445px] lg:w-[500px] bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-2xl rounded-3xl flex flex-col overflow-hidden transition-transform duration-300 ease-out">
+    <!-- Drawer Header -->
+    <div id="drawer-header" class="px-5 py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center justify-between gap-3 shrink-0">
+      <div>
+        <span id="drawer-badge" class="text-[11px] font-extrabold uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full">
+          3D Mind Map Hub
+        </span>
+        <h2 id="drawer-title" class="text-base sm:text-lg font-extrabold mt-1 leading-snug">
+          Lesson 16: Relative Positions of a Line and a Circle
+        </h2>
+        <p id="drawer-subtitle" class="text-xs text-white/90 font-medium">
+          Bài 16: Vị trí tương đối của đường thẳng và đường tròn
+        </p>
+      </div>
+      <button type="button" data-action="read-section" class="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 active:scale-95 text-white px-3 py-2 rounded-xl text-xs font-bold backdrop-blur-sm transition shadow-sm shrink-0" title="Read entire section aloud">
+        <span>🔊</span>
+        <span id="read-all-label">Read All</span>
+      </button>
+    </div>
+
+    <!-- Drawer Scrollable Body -->
+    <div id="drawer-content" class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 space-y-4">
+      <!-- Content dynamically rendered by JS -->
+    </div>
+  </aside>
+
+  <!-- Toast Notification Box (No alert() used) -->
+  <div id="toast-box" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl border border-slate-700">
+    Notification
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LESSON 16 CURRICULUM DATA (ALIGNED WITH ALL 3 BILINGUAL LESSON 16 IMAGES)
+      // =========================================================================
+      const LESSON_DATA = {
+        core: {
+          id: 'core',
+          headerGradient: 'from-indigo-600 via-purple-600 to-pink-600',
+          badgeEn: '3D Mind Map Hub',
+          badgeVi: 'Trung tâm Sơ đồ Tư duy 3D',
+          titleEn: 'Lesson 16: Relative Positions of a Line & a Circle',
+          titleVi: 'Bài 16: Vị trí tương đối của đường thẳng và đường tròn',
+          cards: [
+            {
+              id: 'core-intro',
+              tagEn: '3D Interactive Guide',
+              tagVi: 'Hướng dẫn học cùng mô hình 3D',
+              enHtml: 'Explore the <strong>4 orbiting 3D knowledge islands</strong> and the live <strong>3D Line &amp; Circle Simulator</strong> on the floor showing <span class="font-bold text-rose-600">Secant (d &lt; R)</span>, <span class="font-bold text-amber-600">Tangent (d = R)</span>, <span class="font-bold text-sky-600">External Line (d &gt; R)</span>, and <strong>Two Intersecting Tangents (MA = MB)</strong>. Click any island, flashcard, or speaker <span class="font-bold">🔊</span> to listen.',
+              viHtml: 'Khám phá <strong>4 hòn đảo kiến thức 3D xoay quanh</strong> cùng mô hình <strong>Đường thẳng &amp; Đường tròn 3D</strong> ở giữa sàn hiển thị trực quan <span class="font-bold text-rose-600">Cắt nhau (d &lt; R)</span>, <span class="font-bold text-amber-600">Tiếp xúc (d = R)</span>, <span class="font-bold text-sky-600">Không giao nhau (d &gt; R)</span> và <strong>Hai tiếp tuyến cắt nhau (MA = MB)</strong>. Nhấn vào đảo 3D, thẻ từ vựng hoặc loa <span class="font-bold">🔊</span> để nghe phát âm.',
+              speakEn: 'Welcome to Lesson 16: Relative Positions of a Line and a Circle. Click any of the four orbiting 3D islands, floating vocabulary flashcards, or test the 3D tangent and secant simulator on the floor.',
+              speakVi: 'Chào mừng các em đến với Bài 16: Vị trí tương đối của đường thẳng và đường tròn. Hãy nhấn vào 4 hòn đảo kiến thức 3D, các thẻ từ vựng nổi hoặc sử dụng mô hình tương tác 3D ở giữa sàn.'
+            },
+            {
+              id: 'core-pillars',
+              tagEn: 'Lesson 16 Summary (3 Main Branches + 8 Vocab Terms)',
+              tagVi: 'Tóm tắt 3 nhánh kiến thức & 8 Từ vựng',
+              enHtml: `
+                <ul class="space-y-2 text-sm">
+                  <li>🟠 <strong>Tangent Criterion (<em>Dấu hiệu nhận biết tiếp tuyến</em>):</strong> Line passing through <span class="math-font">A &isin; (O)</span> and perpendicular to radius <span class="math-font">OA</span> (<span class="math-font font-bold text-orange-700">d &perp; OA at A</span>).</li>
+                  <li>🔵 <strong>3 Relative Positions:</strong> Intersecting/Secant (<span class="math-font font-bold text-rose-600">d &lt; R</span>, 2 points), Tangent (<span class="math-font font-bold text-amber-600">d = R</span>, 1 point), External (<span class="math-font font-bold text-sky-600">d &gt; R</span>, 0 points).</li>
+                  <li>🟢 <strong>Two Intersecting Tangents:</strong> <span class="math-font font-bold text-emerald-700">MA = MB</span>; <span class="math-font">MO</span> bisects <span class="math-font">&ang;AMB</span>; <span class="math-font">OM</span> bisects <span class="math-font">&ang;AOB</span>.</li>
+                  <li>🟣 <strong>Math Vocabulary:</strong> 8 essential English tangent &amp; circle terms with IPA &amp; pronunciation.</li>
+                </ul>`,
+              viHtml: `
+                <ul class="space-y-2 text-sm">
+                  <li>🟠 <strong>Dấu hiệu nhận biết tiếp tuyến:</strong> Đường thẳng đi qua điểm <span class="math-font">A &isin; (O)</span> và vuông góc với bán kính <span class="math-font">OA</span> tại điểm đó (<span class="math-font font-bold text-orange-700">d &perp; OA tại A</span>).</li>
+                  <li>🔵 <strong>3 Vị trí tương đối:</strong> Cắt nhau/Cát tuyến (<span class="math-font font-bold text-rose-600">d &lt; R</span>, 2 điểm chung), Tiếp xúc/Tiếp tuyến (<span class="math-font font-bold text-amber-600">d = R</span>, 1 điểm chung), Không giao nhau (<span class="math-font font-bold text-sky-600">d &gt; R</span>, 0 điểm chung).</li>
+                  <li>🟢 <strong>Tính chất 2 tiếp tuyến cắt nhau:</strong> <span class="math-font font-bold text-emerald-700">MA = MB</span>; <span class="math-font">MO</span> là tia phân giác <span class="math-font">&ang;AMB</span>; <span class="math-font">OM</span> là tia phân giác <span class="math-font">&ang;AOB</span>.</li>
+                  <li>🟣 <strong>Từ vựng Toán tiếng Anh:</strong> 8 thuật ngữ cốt lõi kèm phiên âm IPA &amp; phát âm.</li>
+                </ul>`,
+              speakEn: 'Lesson 16 covers four key parts: The tangent criterion; the three relative positions of a line and a circle comparing perpendicular distance d with radius R; properties of two intersecting tangents; and eight essential math vocabulary terms.',
+              speakVi: 'Bài 16 gồm bốn phần chính: Dấu hiệu nhận biết tiếp tuyến; ba vị trí tương đối của đường thẳng và đường tròn qua so sánh khoảng cách d với bán kính R; tính chất hai tiếp tuyến cắt nhau; và tám từ vựng toán tiếng Anh.'
+            }
+          ],
+          showLab: true,
+          showQuiz: false
+        },
+
+        criterion: {
+          id: 'criterion',
+          headerGradient: 'from-orange-500 to-amber-600',
+          badgeEn: 'Island 1 • Orange Node',
+          badgeVi: 'Đảo 1 • Khối Cam',
+          titleEn: 'Tangent Criterion (Dấu hiệu nhận biết tiếp tuyến)',
+          titleVi: 'Dấu hiệu nhận biết Tiếp tuyến của đường tròn',
+          cards: [
+            {
+              id: 'cr-theorem',
+              tagEn: 'Theorem — Tangent Recognition Criterion',
+              tagVi: 'Định lí — Dấu hiệu nhận biết tiếp tuyến',
+              enHtml: 'If a line passes through a <strong>point on a circle</strong> and is <strong>perpendicular to the radius</strong> at that point, then the line is <strong>tangent</strong> to the circle.<div class="my-2 text-center text-sm sm:text-base font-extrabold text-orange-800 bg-orange-50 py-2.5 px-3 rounded-xl border border-orange-200 math-font">A &isin; (O) &nbsp;and&nbsp; d &perp; OA at A &nbsp;&rArr;&nbsp; line d is tangent to (O) at A</div>',
+              viHtml: 'Nếu một đường thẳng đi qua một <strong>điểm của đường tròn</strong> và <strong>vuông góc với bán kính</strong> đi qua điểm đó thì đường thẳng ấy là một <strong>tiếp tuyến</strong> của đường tròn.<div class="my-2 text-center text-sm sm:text-base font-extrabold text-orange-800 bg-orange-50 py-2.5 px-3 rounded-xl border border-orange-200 math-font">A &isin; (O) &nbsp;và&nbsp; d &perp; OA tại A &nbsp;&rArr;&nbsp; d là tiếp tuyến của (O) tại A</div>',
+              speakEn: 'Tangent Criterion: If a line passes through a point on a circle and is perpendicular to the radius at that point, then the line is tangent to the circle. Line d is tangent to circle O at point A.',
+              speakVi: 'Dấu hiệu nhận biết tiếp tuyến: Nếu một đường thẳng đi qua một điểm của đường tròn và vuông góc với bán kính đi qua điểm đó thì đường thẳng ấy là tiếp tuyến của đường tròn. Đường thẳng d là tiếp tuyến của đường tròn tâm O tại A.'
+            },
+            {
+              id: 'cr-converse',
+              tagEn: 'Tangent Property (Converse)',
+              tagVi: 'Tính chất của Tiếp tuyến (Định lí thuận)',
+              enHtml: 'Conversely, if line <span class="math-font font-bold">d</span> is tangent to circle <span class="math-font font-bold">(O)</span> at the <strong>point of tangency <span class="math-font font-bold">A</span></strong>, then the tangent is perpendicular to the radius drawn to the point of tangency (<span class="math-font font-bold text-orange-700">d &perp; OA</span> and distance <span class="math-font font-bold text-orange-700">d = OA = R</span>).',
+              viHtml: 'Ngược lại, nếu đường thẳng <span class="math-font font-bold">d</span> là tiếp tuyến của đường tròn <span class="math-font font-bold">(O)</span> tại <strong>tiếp điểm <span class="math-font font-bold">A</span></strong>, thì tiếp tuyến vuông góc với bán kính đi qua tiếp điểm đó (<span class="math-font font-bold text-orange-700">d &perp; OA</span> và khoảng cách từ O đến d bằng bán kính: <span class="math-font font-bold text-orange-700">d = OA = R</span>).',
+              speakEn: 'Conversely, if line d is tangent to circle O at point A, then the tangent is perpendicular to the radius O A, and the perpendicular distance equals R.',
+              speakVi: 'Ngược lại, nếu đường thẳng d là tiếp tuyến của đường tròn O tại tiếp điểm A thì tiếp tuyến vuông góc với bán kính OA đi qua tiếp điểm, và khoảng cách từ tâm O đến d bằng R.'
+            }
+          ],
+          showLab: true,
+          showQuiz: false
+        },
+
+        positions: {
+          id: 'positions',
+          headerGradient: 'from-sky-500 to-blue-600',
+          badgeEn: 'Island 2 • Blue Node',
+          badgeVi: 'Đảo 2 • Khối Xanh Dương',
+          titleEn: '3 Relative Positions of a Line & a Circle',
+          titleVi: '3 Vị trí tương đối của Đường thẳng và Đường tròn',
+          cards: [
+            {
+              id: 'pos-3cases',
+              tagEn: 'Compare Perpendicular Distance d with Radius R',
+              tagVi: 'So sánh khoảng cách vuông góc d với bán kính R',
+              enHtml: `
+                <div class="space-y-2.5 text-xs sm:text-sm">
+                  <div class="bg-rose-50/90 border border-rose-200 rounded-xl p-3">
+                    <div class="flex items-center justify-between font-extrabold text-rose-800">
+                      <span>1. Intersecting (Secant / <em>Cắt nhau</em>)</span>
+                      <span class="math-font bg-rose-600 text-white px-2 py-0.5 rounded-lg text-xs">d &lt; R</span>
+                    </div>
+                    <p class="text-slate-700 mt-1">&bull; The line intersects the circle at <strong>2 distinct points</strong> (called a <strong>secant</strong>).<br>&bull; Perpendicular distance from centre <span class="math-font">O</span> to line <span class="math-font">d</span> is less than radius (<span class="math-font font-bold text-rose-700">d &lt; R</span>).</p>
+                  </div>
+
+                  <div class="bg-amber-50/90 border border-amber-200 rounded-xl p-3">
+                    <div class="flex items-center justify-between font-extrabold text-amber-900">
+                      <span>2. Tangent (<em>Tiếp xúc</em>)</span>
+                      <span class="math-font bg-amber-500 text-slate-950 px-2 py-0.5 rounded-lg text-xs">d = R</span>
+                    </div>
+                    <p class="text-slate-700 mt-1">&bull; The line touches the circle at <strong>1 common point</strong> (called a <strong>tangent line</strong>, touching at the <strong>point of tangency A</strong>).<br>&bull; Distance from centre <span class="math-font">O</span> to line <span class="math-font">d</span> equals radius (<span class="math-font font-bold text-amber-800">d = R</span>).</p>
+                  </div>
+
+                  <div class="bg-sky-50/90 border border-sky-200 rounded-xl p-3">
+                    <div class="flex items-center justify-between font-extrabold text-sky-900">
+                      <span>3. No common points (External / <em>Không giao nhau</em>)</span>
+                      <span class="math-font bg-sky-600 text-white px-2 py-0.5 rounded-lg text-xs">d &gt; R</span>
+                    </div>
+                    <p class="text-slate-700 mt-1">&bull; The line has <strong>0 common points</strong> with the circle (an <strong>external line</strong>).<br>&bull; Distance from centre <span class="math-font">O</span> to line <span class="math-font">d</span> is greater than radius (<span class="math-font font-bold text-sky-700">d &gt; R</span>).</p>
+                  </div>
+                </div>`,
+              viHtml: `
+                <div class="space-y-2.5 text-xs sm:text-sm">
+                  <div class="bg-rose-50/90 border border-rose-200 rounded-xl p-3">
+                    <div class="flex items-center justify-between font-extrabold text-rose-800">
+                      <span>1. Cắt nhau (Cát tuyến / <em>Intersecting</em>)</span>
+                      <span class="math-font bg-rose-600 text-white px-2 py-0.5 rounded-lg text-xs">d &lt; R</span>
+                    </div>
+                    <p class="text-slate-700 mt-1">&bull; Đường thẳng có <strong>2 điểm chung</strong> với đường tròn (gọi là <strong>cát tuyến</strong>).<br>&bull; Khoảng cách từ tâm <span class="math-font">O</span> đến đường thẳng <span class="math-font">d</span> nhỏ hơn bán kính (<span class="math-font font-bold text-rose-700">d &lt; R</span>).</p>
+                  </div>
+
+                  <div class="bg-amber-50/90 border border-amber-200 rounded-xl p-3">
+                    <div class="flex items-center justify-between font-extrabold text-amber-900">
+                      <span>2. Tiếp xúc (Tiếp tuyến / <em>Tangent</em>)</span>
+                      <span class="math-font bg-amber-500 text-slate-950 px-2 py-0.5 rounded-lg text-xs">d = R</span>
+                    </div>
+                    <p class="text-slate-700 mt-1">&bull; Đường thẳng có <strong>1 điểm chung</strong> duy nhất với đường tròn (gọi là <strong>tiếp tuyến</strong>, điểm chung <span class="math-font">A</span> là <strong>tiếp điểm</strong>).<br>&bull; Khoảng cách từ tâm <span class="math-font">O</span> đến đường thẳng <span class="math-font">d</span> bằng bán kính (<span class="math-font font-bold text-amber-800">d = R</span>).</p>
+                  </div>
+
+                  <div class="bg-sky-50/90 border border-sky-200 rounded-xl p-3">
+                    <div class="flex items-center justify-between font-extrabold text-sky-900">
+                      <span>3. Không giao nhau (<em>External line</em>)</span>
+                      <span class="math-font bg-sky-600 text-white px-2 py-0.5 rounded-lg text-xs">d &gt; R</span>
+                    </div>
+                    <p class="text-slate-700 mt-1">&bull; Đường thẳng có <strong>0 điểm chung</strong> với đường tròn.<br>&bull; Khoảng cách từ tâm <span class="math-font">O</span> đến đường thẳng <span class="math-font">d</span> lớn hơn bán kính (<span class="math-font font-bold text-sky-700">d &gt; R</span>).</p>
+                  </div>
+                </div>`,
+              speakEn: 'Three Relative Positions: First, Intersecting or Secant, when d is less than R, the line intersects the circle at 2 distinct points. Second, Tangent, when d equals R, the line touches the circle at 1 point. Third, External line with no common points, when d is greater than R.',
+              speakVi: 'Ba vị trí tương đối: Thứ nhất, cắt nhau khi d nhỏ hơn R, đường thẳng có 2 điểm chung với đường tròn. Thứ hai, tiếp xúc khi d bằng R, đường thẳng có 1 điểm chung gọi là tiếp điểm. Thứ ba, không giao nhau khi d lớn hơn R, đường thẳng có 0 điểm chung với đường tròn.'
+            }
+          ],
+          showLab: true,
+          showQuiz: false
+        },
+
+        tangents: {
+          id: 'tangents',
+          headerGradient: 'from-emerald-500 to-green-600',
+          badgeEn: 'Island 3 • Green Node',
+          badgeVi: 'Đảo 3 • Khối Xanh Lá',
+          titleEn: 'Properties of Two Intersecting Tangents',
+          titleVi: 'Tính chất của Hai tiếp tuyến cắt nhau',
+          cards: [
+            {
+              id: 't-props',
+              tagEn: '3 Core Properties (Tangents MA, MB from External Point M)',
+              tagVi: '3 Tính chất cốt lõi (Hai tiếp tuyến MA, MB cắt nhau tại M)',
+              enHtml: 'Given two tangents <span class="math-font font-bold">MA, MB</span> to circle <span class="math-font font-bold">(O)</span> intersecting at <span class="math-font font-bold">M</span>, with <span class="math-font font-bold">A, B</span> being points of tangency:<div class="my-2 bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-xs sm:text-sm font-bold text-emerald-950"><div>&bull; <span class="math-font text-emerald-700">MA = MB</span> &nbsp;(Equal tangent segments)</div><div>&bull; <span class="math-font text-sky-700">MO</span> is the <strong>angle bisector</strong> of <span class="math-font">&ang;AMB</span> (<span class="math-font">&ang;AMO = &ang;BMO</span>)</div><div>&bull; <span class="math-font text-purple-700">OM</span> is the <strong>angle bisector</strong> of <span class="math-font">&ang;AOB</span> (<span class="math-font">&ang;AOM = &ang;BOM</span>)</div></div>',
+              viHtml: 'Xét hai tiếp tuyến <span class="math-font font-bold">MA, MB</span> của đường tròn <span class="math-font font-bold">(O)</span> cắt nhau tại <span class="math-font font-bold">M</span>, với <span class="math-font font-bold">A, B</span> là các tiếp điểm:<div class="my-2 bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-xs sm:text-sm font-bold text-emerald-950"><div>&bull; <span class="math-font text-emerald-700">MA = MB</span> &nbsp;(Hai đoạn tiếp tuyến bằng nhau)</div><div>&bull; <span class="math-font text-sky-700">MO</span> là <strong>tia phân giác</strong> của góc <span class="math-font">AMB</span> (<span class="math-font">&ang;AMO = &ang;BMO</span>)</div><div>&bull; <span class="math-font text-purple-700">OM</span> là <strong>tia phân giác</strong> của góc <span class="math-font">AOB</span> (<span class="math-font">&ang;AOM = &ang;BOM</span>)</div></div>',
+              speakEn: 'Properties of Two Intersecting Tangents: Given two tangents M A and M B to circle O intersecting at M, with A and B being points of tangency: First, M A equals M B. Second, ray M O is the bisector of angle A M B. Third, ray O M is the bisector of angle A O B.',
+              speakVi: 'Tính chất hai tiếp tuyến cắt nhau: Xét hai tiếp tuyến MA, MB của đường tròn O cắt nhau tại M với A, B là các tiếp điểm: Thứ nhất, MA bằng MB. Thứ hai, MO là tia phân giác của góc AMB. Thứ ba, OM là tia phân giác của góc AOB.'
+            },
+            {
+              id: 't-remember',
+              tagEn: 'Remember! (Incircle Connection)',
+              tagVi: 'Ghi nhớ! (Liên hệ Đường tròn nội tiếp)',
+              enHtml: '• Two tangent segments from an external point are equal (<span class="math-font font-bold">MA = MB</span>).<br>• The line connecting the centre to the intersection point bisects the angle between the two tangents.<br>• The line connecting the centre to the intersection point bisects the angle between the two radii (<span class="math-font">OM</span> is also the perpendicular bisector of chord <span class="math-font">AB</span>).',
+              viHtml: '• Hai tiếp tuyến cắt nhau thì bằng nhau (<span class="math-font font-bold">MA = MB</span>).<br>• Đường thẳng nối tâm với giao điểm của hai tiếp tuyến là tia phân giác của góc tạo bởi hai tiếp tuyến.<br>• Đường thẳng nối tâm với giao điểm là tia phân giác của góc tạo bởi hai bán kính đi qua tiếp điểm (đồng thời <span class="math-font">OM</span> là đường trung trực của đoạn <span class="math-font">AB</span>).',
+              speakEn: 'Remember: Two tangent segments from an external point are equal. The line connecting the centre to the intersection point bisects both the angle between the two tangents and the angle between the two radii.',
+              speakVi: 'Ghi nhớ: Hai tiếp tuyến cắt nhau thì bằng nhau. Đường thẳng nối tâm với giao điểm của hai tiếp tuyến vừa là phân giác của góc tạo bởi hai tiếp tuyến, vừa là phân giác của góc ở tâm tạo bởi hai bán kính.'
+            }
+          ],
+          showLab: false,
+          showQuiz: true
+        },
+
+        vocab: {
+          id: 'vocab',
+          headerGradient: 'from-purple-600 to-fuchsia-600',
+          badgeEn: 'Island 4 • Purple Node',
+          badgeVi: 'Đảo 4 • Khối Tím',
+          titleEn: 'Math Vocabulary IPA Flashcards (8 Terms)',
+          titleVi: 'Bộ 8 Thẻ Từ Vựng Toán Tiếng Anh (IPA + Đọc)',
+          cards: [],
+          vocabList: [
+            {
+              num: 1,
+              en: 'secant',
+              ipa: '/ˈsiː.kənt/',
+              vi: 'cát tuyến (cắt nhau)',
+              formulaHtml: 'd &lt; R &rArr; line intersects circle at 2 points',
+              exEn: 'A secant is a line that intersects a circle at two distinct points.',
+              exVi: 'Cát tuyến là đường thẳng cắt đường tròn tại hai điểm phân biệt.',
+              gradient: 'from-rose-500 to-pink-600',
+              badgeBg: 'bg-rose-500'
+            },
+            {
+              num: 2,
+              en: 'tangent',
+              ipa: '/ˈtæn.dʒənt/',
+              vi: 'tiếp tuyến (tiếp xúc)',
+              formulaHtml: 'd = R &nbsp;and&nbsp; d &perp; OA at point A',
+              exEn: 'A tangent touches the circle at exactly one point.',
+              exVi: 'Tiếp tuyến tiếp xúc với đường tròn tại đúng một điểm duy nhất.',
+              gradient: 'from-emerald-500 to-teal-600',
+              badgeBg: 'bg-emerald-500'
+            },
+            {
+              num: 3,
+              en: 'point of tangency',
+              ipa: '/pɔɪnt əv ˈtæn.dʒən.si/',
+              vi: 'tiếp điểm',
+              formulaHtml: 'Unique common point A where tangent meets (O)',
+              exEn: 'The radius drawn to the point of tangency is perpendicular to the tangent.',
+              exVi: 'Bán kính đi qua tiếp điểm thì vuông góc với tiếp tuyến.',
+              gradient: 'from-sky-500 to-blue-600',
+              badgeBg: 'bg-sky-500'
+            },
+            {
+              num: 4,
+              en: 'external line',
+              ipa: '/ɪkˈstɜː.nəl laɪn/',
+              vi: 'đường thẳng không giao đường tròn',
+              formulaHtml: 'd &gt; R &rArr; 0 common points with circle (O)',
+              exEn: 'An external line lies completely outside the circle with no common points.',
+              exVi: 'Đường thẳng không giao nằm hoàn toàn bên ngoài đường tròn và không có điểm chung nào.',
+              gradient: 'from-amber-500 to-orange-600',
+              badgeBg: 'bg-amber-500'
+            },
+            {
+              num: 5,
+              en: 'perpendicular distance',
+              ipa: '/ˌpɜː.pənˈdɪk.jə.lər ˈdɪs.təns/',
+              vi: 'khoảng cách vuông góc (d)',
+              formulaHtml: 'd = OH &nbsp;(with OH &perp; line l)',
+              exEn: 'Compare the perpendicular distance d from centre O with radius R.',
+              exVi: 'So sánh khoảng cách vuông góc d từ tâm O đến đường thẳng với bán kính R.',
+              gradient: 'from-teal-500 to-cyan-600',
+              badgeBg: 'bg-teal-500'
+            },
+            {
+              num: 6,
+              en: 'intersect',
+              ipa: '/ˌɪn.təˈsekt/',
+              vi: 'cắt nhau (tại 2 điểm)',
+              formulaHtml: 'Line l and circle (O) intersect at A and B',
+              exEn: 'When d is less than R, the line and the circle intersect at two points.',
+              exVi: 'Khi d nhỏ hơn R, đường thẳng và đường tròn cắt nhau tại hai điểm.',
+              gradient: 'from-purple-500 to-indigo-600',
+              badgeBg: 'bg-purple-500'
+            },
+            {
+              num: 7,
+              en: 'radius',
+              ipa: '/ˈreɪ.di.əs/',
+              vi: 'bán kính (R)',
+              formulaHtml: 'OA = OB = R &gt; 0',
+              exEn: 'A tangent is always perpendicular to the radius at the point of tangency.',
+              exVi: 'Tiếp tuyến luôn vuông góc với bán kính tại tiếp điểm.',
+              gradient: 'from-lime-600 to-green-600',
+              badgeBg: 'bg-lime-600'
+            },
+            {
+              num: 8,
+              en: 'angle bisector',
+              ipa: '/ˈæŋ.ɡəl baɪˈsek.tər/',
+              vi: 'tia phân giác',
+              formulaHtml: 'MO bisects &ang;AMB; &nbsp;OM bisects &ang;AOB',
+              exEn: 'Ray MO is the angle bisector of angle AMB formed by two tangents.',
+              exVi: 'Tia MO là tia phân giác của góc AMB tạo bởi hai tiếp tuyến cắt nhau.',
+              gradient: 'from-blue-600 to-indigo-700',
+              badgeBg: 'bg-blue-500'
+            }
+          ],
+          showLab: false,
+          showQuiz: true
+        },
+
+        lab: {
+          id: 'lab',
+          headerGradient: 'from-amber-500 via-orange-500 to-rose-500',
+          badgeEn: 'Interactive 3D Line, Tangent & Two-Tangents Lab',
+          badgeVi: 'Phòng Thí Nghiệm 3D Đường Thẳng & Tiếp Tuyến',
+          titleEn: '3D Line-Circle & Intersecting Tangents Simulator',
+          titleVi: 'Mô phỏng Vị trí Đường thẳng & Hai Tiếp Tuyến Cắt Nhau 3D',
+          cards: [
+            {
+              id: 'lab-guide',
+              tagEn: 'Live 3D Sync',
+              tagVi: 'Đồng bộ mô hình 3D trực tiếp',
+              enHtml: 'Switch between <strong>Line &amp; Circle Mode</strong> (compare <span class="math-font font-bold text-rose-600">d &lt; R</span>, <span class="math-font font-bold text-amber-600">d = R</span>, <span class="math-font font-bold text-sky-600">d &gt; R</span>) and <strong>Two Intersecting Tangents Mode</strong> (<span class="math-font font-bold text-emerald-700">MA = MB</span>) below to watch the <strong>3D Model</strong> on the floor update in real time!',
+              viHtml: 'Chuyển đổi giữa <strong>Chế độ Đường thẳng &amp; Đường tròn</strong> (so sánh <span class="math-font font-bold text-rose-600">d &lt; R</span>, <span class="math-font font-bold text-amber-600">d = R</span>, <span class="math-font font-bold text-sky-600">d &gt; R</span>) và <strong>Chế độ Hai Tiếp Tuyến Cắt Nhau</strong> (<span class="math-font font-bold text-emerald-700">MA = MB</span>) bên dưới để quan sát <strong>Mô hình 3D</strong> ở giữa sàn biến đổi trực tiếp!',
+              speakEn: 'Switch between Line and Circle Mode and Two Intersecting Tangents Mode, and drag the sliders to observe the 3D geometry model update in real time.',
+              speakVi: 'Chuyển đổi giữa Chế độ Đường thẳng với Đường tròn và Chế độ Hai Tiếp Tuyến Cắt Nhau, kéo thanh trượt để quan sát mô hình 3D cập nhật theo thời gian thực.'
+            }
+          ],
+          showLab: true,
+          showQuiz: true
+        }
+      };
+
+      const QUIZ_QUESTIONS = [
+        {
+          qEn: '1. Circle (O; 6 cm) and line d have perpendicular distance OH = 6 cm. Line d is:',
+          qVi: '1. Đường tròn (O; 6 cm) và đường thẳng d có khoảng cách OH = 6 cm. Đường thẳng d là:',
+          options: [
+            { en: 'Secant (2 points)', vi: 'Cát tuyến (cắt nhau)', correct: false },
+            { en: 'Tangent (1 point)', vi: 'Tiếp tuyến (tiếp xúc)', correct: true },
+            { en: 'External (0 points)', vi: 'Không giao nhau', correct: false }
+          ],
+          expEn: 'Correct! Since d = R = 6 cm, line d is tangent to circle (O) at 1 point.',
+          expVi: 'Chính xác! Vì d = R = 6 cm nên đường thẳng d tiếp xúc với đường tròn (O) tại 1 tiếp điểm.'
+        },
+        {
+          qEn: '2. If distance d = 4 cm and radius R = 7 cm, how many common points do they share?',
+          qVi: '2. Nếu khoảng cách d = 4 cm và bán kính R = 7 cm thì đường thẳng và đường tròn có mấy điểm chung?',
+          options: [
+            { en: '2 common points', vi: '2 điểm chung', correct: true },
+            { en: '1 common point', vi: '1 điểm chung', correct: false },
+            { en: '0 common points', vi: '0 điểm chung', correct: false }
+          ],
+          expEn: 'Great! Because d = 4 cm < R = 7 cm, the line is a secant intersecting at 2 points.',
+          expVi: 'Tuyệt vời! Vì d = 4 cm < R = 7 cm nên đường thẳng cắt đường tròn tại 2 điểm chung.'
+        },
+        {
+          qEn: '3. Two tangents MA, MB to circle (O; 5 cm) intersect at M with OM = 13 cm. Find MA:',
+          qVi: '3. Hai tiếp tuyến MA, MB của đường tròn (O; 5 cm) cắt nhau tại M với OM = 13 cm. Tính độ dài MA:',
+          options: [
+            { en: '8 cm', vi: '8 cm', correct: false },
+            { en: '12 cm', vi: '12 cm', correct: true },
+            { en: '18 cm', vi: '18 cm', correct: false }
+          ],
+          expEn: 'Spot on! Since OA ⊥ MA, by Pythagoras: MA = √(OM² - OA²) = √(13² - 5²) = 12 cm (= MB).',
+          expVi: 'Chính xác! Vì OA ⊥ MA, theo định lí Pythagore: MA = √(OM² - OA²) = √(13² - 5²) = 12 cm (= MB).'
+        }
+      ];
+
+      // =========================================================================
+      // 2. APPLICATION STATE & SAFE TEXT-TO-SPEECH ENGINE
+      // =========================================================================
+      const state = {
+        langMode: 'bi',        // 'en' | 'bi' | 'vi'
+        activeNodeId: 'core',  // 'core' | 'criterion' | 'positions' | 'tangents' | 'vocab' | 'lab'
+        speechRate: 1.0,
+        autoRead: true,
+        drawerOpen: true,
+        labMode: 'line',       // 'line' | 'twoTangents'
+        radiusR: 4.0,          // Radius R in cm (2.5 to 5.5)
+        distD: 4.0,            // Perpendicular distance d in cm (0.0 to 6.5)
+        extOM: 7.5,            // Distance OM for external point M in Two-Tangents mode (5.0 to 10.0)
+        revealedCards: {},
+        vocabViewMode: 'deck', // 'deck' | 'grid'
+        currentVocabIdx: 0,
+        isDeckFlipped: false,
+        flippedGridCards: {},
+        quizAnswers: {}
+      };
+
+      let cachedVoices = [];
+      function loadVoices() {
+        if ('speechSynthesis' in window) {
+          cachedVoices = window.speechSynthesis.getVoices();
+        }
+      }
+      if ('speechSynthesis' in window) {
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        if (!box) return;
+        box.textContent = msg;
+        box.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          box.classList.add('opacity-0');
+        }, 2500);
+      }
+
+      function speakText(text, langCode) {
+        if (!('speechSynthesis' in window)) {
+          showToast('Trình duyệt của bạn không hỗ trợ đọc giọng nói.');
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = langCode || 'en-US';
+          utter.rate = state.speechRate;
+          utter.pitch = 1.0;
+
+          if (cachedVoices.length === 0) {
+            cachedVoices = window.speechSynthesis.getVoices();
+          }
+          if (cachedVoices.length > 0) {
+            const prefix = (langCode || 'en').slice(0, 2).toLowerCase();
+            const matched =
+              cachedVoices.find(v => v.lang.toLowerCase() === (langCode || '').toLowerCase()) ||
+              cachedVoices.find(v => v.lang.toLowerCase().startsWith(prefix));
+            if (matched) utter.voice = matched;
+          }
+
+          const badge = document.getElementById('speaking-badge');
+          utter.onstart = () => {
+            if (badge) {
+              badge.classList.remove('hidden');
+              badge.classList.add('flex');
+            }
+          };
+          utter.onend = () => {
+            if (badge) {
+              badge.classList.add('hidden');
+              badge.classList.remove('flex');
+            }
+          };
+          utter.onerror = () => {
+            if (badge) {
+              badge.classList.add('hidden');
+              badge.classList.remove('flex');
+            }
+          };
+
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          showToast('Không thể phát âm thanh trên trình duyệt này.');
+        }
+      }
+
+      function speakCardById(cardId) {
+        const sec = LESSON_DATA[state.activeNodeId];
+        if (!sec || !sec.cards) return;
+        const card = sec.cards.find(c => c.id === cardId);
+        if (!card) return;
+        if (state.langMode === 'vi') {
+          speakText(card.speakVi, 'vi-VN');
+        } else {
+          speakText(card.speakEn, 'en-US');
+        }
+      }
+
+      function speakVocabItem(idx, includeExample) {
+        const item = LESSON_DATA.vocab.vocabList[idx];
+        if (!item) return;
+        if (includeExample) {
+          if (state.langMode === 'vi') {
+            speakText(`${item.en}. Nghĩa tiếng Việt: ${item.vi}. Ví dụ: ${item.exVi}`, 'vi-VN');
+          } else {
+            speakText(`${item.en}. Example: ${item.exEn}`, 'en-US');
+          }
+        } else {
+          speakText(item.en, 'en-US');
+        }
+      }
+
+      function readCurrentSection() {
+        const sec = LESSON_DATA[state.activeNodeId];
+        if (!sec) return;
+        if (state.activeNodeId === 'vocab') {
+          speakVocabItem(state.currentVocabIdx, true);
+          return;
+        }
+        const combined = sec.cards
+          .map(c => (state.langMode === 'vi' ? c.speakVi : c.speakEn))
+          .join(' ');
+        speakText(combined || (state.langMode === 'vi' ? sec.titleVi : sec.titleEn), state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+      }
+
+      // =========================================================================
+      // 3. UI & DRAWER RENDERING (CLEAN DATA-ACTION DELEGATION)
+      // =========================================================================
+      function setLangMode(mode) {
+        state.langMode = mode;
+
+        ['en', 'bi', 'vi'].forEach(m => {
+          const btn = document.getElementById('btn-lang-' + m);
+          if (!btn) return;
+          if (m === mode) {
+            btn.className = 'lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-indigo-600 text-white shadow-sm';
+          } else {
+            btn.className = 'lang-btn px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-600 hover:text-slate-900';
+          }
+        });
+
+        const titleEl = document.getElementById('header-title');
+        if (titleEl) {
+          titleEl.textContent =
+            mode === 'vi'
+              ? 'Bài 16: Vị trí tương đối của đường thẳng và đường tròn (3D)'
+              : mode === 'bi'
+              ? 'Lesson 16: Relative Positions of a Line & a Circle • Bài 16'
+              : 'Lesson 16: Relative Positions of a Line and a Circle';
+        }
+
+        const readAllEl = document.getElementById('read-all-label');
+        if (readAllEl) readAllEl.textContent = mode === 'vi' ? 'Đọc tất cả' : 'Read All';
+
+        const resetEl = document.getElementById('btn-reset-label');
+        if (resetEl) resetEl.textContent = mode === 'vi' ? 'Góc nhìn 3D' : 'Reset View';
+
+        const autoEl = document.getElementById('autoread-label');
+        if (autoEl) {
+          autoEl.textContent = state.autoRead
+            ? mode === 'vi' ? 'Tự đọc: BẬT' : 'Auto: ON'
+            : mode === 'vi' ? 'Tự đọc: TẮT' : 'Auto: OFF';
+        }
+
+        const drawerToggleEl = document.getElementById('drawer-toggle-label');
+        if (drawerToggleEl) {
+          drawerToggleEl.textContent = state.drawerOpen
+            ? mode === 'vi' ? 'Ẩn bảng' : 'Hide Panel'
+            : mode === 'vi' ? 'Mở bảng' : 'Show Panel';
+        }
+
+        document.querySelectorAll('[data-en]').forEach(el => {
+          el.textContent = mode === 'vi' ? el.getAttribute('data-vi') : el.getAttribute('data-en');
+        });
+
+        update3DNodeBadges();
+        renderDrawer();
+      }
+
+      function toggleDrawer() {
+        state.drawerOpen = !state.drawerOpen;
+        const drawer = document.getElementById('study-drawer');
+        const label = document.getElementById('drawer-toggle-label');
+        if (drawer) {
+          drawer.style.transform = state.drawerOpen ? 'translateX(0)' : 'translateX(calc(100% + 1.5rem))';
+        }
+        if (label) {
+          label.textContent = state.drawerOpen
+            ? state.langMode === 'vi' ? 'Ẩn bảng' : 'Hide Panel'
+            : state.langMode === 'vi' ? 'Mở bảng' : 'Show Panel';
+        }
+      }
+
+      function renderDrawer() {
+        const sec = LESSON_DATA[state.activeNodeId] || LESSON_DATA.core;
+        const headerEl = document.getElementById('drawer-header');
+        const badgeEl = document.getElementById('drawer-badge');
+        const titleEl = document.getElementById('drawer-title');
+        const subEl = document.getElementById('drawer-subtitle');
+        const bodyEl = document.getElementById('drawer-content');
+
+        if (!headerEl || !bodyEl) return;
+
+        headerEl.className = `px-5 py-4 bg-gradient-to-r ${sec.headerGradient} text-white flex items-center justify-between gap-3 shrink-0`;
+        badgeEl.textContent = state.langMode === 'vi' ? sec.badgeVi : sec.badgeEn;
+        titleEl.textContent = state.langMode === 'vi' ? sec.titleVi : sec.titleEn;
+        subEl.textContent = state.langMode === 'vi' ? sec.titleEn : sec.titleVi;
+
+        let html = '';
+
+        // 1. Knowledge Cards
+        if (sec.cards && sec.cards.length > 0) {
+          sec.cards.forEach(card => {
+            const isRevealed = !!state.revealedCards[card.id];
+            html += `
+              <article class="bg-slate-50/95 hover:bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs transition-all">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    ${state.langMode === 'vi' ? card.tagVi : card.tagEn}
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    ${state.langMode === 'en' ? `
+                      <button type="button" data-action="toggle-card-trans" data-card-id="${card.id}" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition">
+                        🇻🇳 ${isRevealed ? 'Ẩn dịch' : 'Dịch sang Tiếng Việt'}
+                      </button>
+                    ` : ''}
+                    <button type="button" data-action="speak-card" data-card-id="${card.id}" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-[11px] font-bold shadow-2xs transition">
+                      <span>🔊</span>
+                      <span>${state.langMode === 'vi' ? 'Đọc' : 'Listen'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                ${state.langMode === 'vi' ? `
+                  <div class="text-sm text-slate-800 leading-relaxed">${card.viHtml}</div>
+                ` : `
+                  <div class="text-sm text-slate-800 leading-relaxed">${card.enHtml}</div>
+                `}
+
+                ${(state.langMode === 'bi' || (state.langMode === 'en' && isRevealed)) ? `
+                  <div class="mt-2.5 pt-2.5 border-t border-dashed border-slate-200 text-[13px] text-slate-600 leading-relaxed bg-amber-50/45 rounded-xl px-3 py-2">
+                    <span class="text-[10px] font-extrabold uppercase text-amber-700 mr-1">🇻🇳 Tiếng Việt:</span>
+                    ${card.viHtml}
+                  </div>
+                ` : ''}
+              </article>
+            `;
+          });
+        }
+
+        // 2. Interactive IPA Vocabulary Flashcards (Section 4 — 8 Terms)
+        if (sec.vocabList) {
+          const list = sec.vocabList;
+          const v = list[state.currentVocabIdx];
+
+          html += `
+            <div class="bg-white rounded-2xl border border-purple-200 p-4 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-purple-950 flex items-center gap-1.5">
+                    <span>🃏</span>
+                    <span>${state.langMode === 'vi' ? '8 Thẻ Từ Vựng Tiếp Tuyến & Đường Tròn (IPA + Đọc)' : 'Interactive IPA Vocabulary Flashcards (8)'}</span>
+                  </h3>
+                  <p class="text-[11px] text-slate-500">
+                    ${state.langMode === 'vi' ? 'Bấm 🔊 để nghe phát âm • Bấm vào thẻ để lật xem nghĩa & ví dụ' : 'Tap 🔊 to hear pronunciation • Tap card to flip for Vietnamese & example'}
+                  </p>
+                </div>
+                <div class="flex items-center bg-purple-50 p-1 rounded-xl border border-purple-200/80">
+                  <button type="button" data-action="vocab-mode" data-mode="deck" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${state.vocabViewMode === 'deck' ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-800 hover:bg-purple-100'}">
+                    🃏 ${state.langMode === 'vi' ? 'Lật từng thẻ' : 'Flip Deck'}
+                  </button>
+                  <button type="button" data-action="vocab-mode" data-mode="grid" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${state.vocabViewMode === 'grid' ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-800 hover:bg-purple-100'}">
+                    🗂️ ${state.langMode === 'vi' ? 'Cả 8 thẻ' : 'All 8 Cards'}
+                  </button>
+                </div>
+              </div>
+
+              ${state.vocabViewMode === 'deck' ? `
+                <!-- Single Large 3D Flip Flashcard -->
+                <div class="flashcard-scene">
+                  <div id="active-flashcard" class="flashcard-card ${state.isDeckFlipped ? 'is-flipped' : ''}">
+                    <!-- FRONT FACE -->
+                    <div data-action="flip-deck-card" class="flashcard-face cursor-pointer bg-gradient-to-br ${v.gradient} text-white p-5 shadow-lg border border-white/25">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider bg-black/20 px-2.5 py-1 rounded-full">
+                          Card ${v.num} / ${list.length} • EN + IPA
+                        </span>
+                        <button type="button" data-action="speak-vocab" data-idx="${state.currentVocabIdx}" data-full="0" class="flex items-center gap-1.5 bg-white text-slate-900 hover:bg-amber-100 active:scale-95 px-3 py-1.5 rounded-xl text-xs font-extrabold shadow-md transition">
+                          <span>🔊</span>
+                          <span>${state.langMode === 'vi' ? 'Đọc từ' : 'Pronounce'}</span>
+                        </button>
+                      </div>
+
+                      <div class="my-auto text-center py-2">
+                        <div class="text-xl sm:text-2xl font-extrabold tracking-tight drop-shadow-xs">
+                          ${v.en}
+                        </div>
+                        <div class="mt-2 inline-block font-mono text-xs sm:text-sm bg-black/25 px-3.5 py-1 rounded-xl text-amber-200 border border-white/15">
+                          ${v.ipa}
+                        </div>
+                        ${state.langMode === 'bi' ? `
+                          <div class="mt-2 text-xs font-semibold text-white/95">
+                            (${v.vi})
+                          </div>
+                        ` : ''}
+                      </div>
+
+                      <div class="flex items-center justify-between text-[11px] text-white/90 pt-2 border-t border-white/20">
+                        <span>👆 ${state.langMode === 'vi' ? 'Chạm vào thẻ để lật mặt sau' : 'Click card to flip for Vietnamese & formula'}</span>
+                        <span class="font-bold">↻ Flip</span>
+                      </div>
+                    </div>
+
+                    <!-- BACK FACE -->
+                    <div data-action="flip-deck-card" class="flashcard-face flashcard-back cursor-pointer bg-slate-900 text-white p-5 shadow-lg border-2 border-purple-400">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider bg-purple-600/70 text-purple-100 px-2.5 py-1 rounded-full border border-purple-400/40">
+                          🇻🇳 ${state.langMode === 'vi' ? 'Nghĩa & Ví dụ' : 'Meaning & Example'}
+                        </span>
+                        <button type="button" data-action="speak-vocab" data-idx="${state.currentVocabIdx}" data-full="1" class="flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 active:scale-95 px-3 py-1.5 rounded-xl text-xs font-extrabold shadow-md transition">
+                          <span>🔊</span>
+                          <span>${state.langMode === 'vi' ? 'Đọc ví dụ' : 'Read Example'}</span>
+                        </button>
+                      </div>
+
+                      <div class="my-auto space-y-2 text-center py-1">
+                        <div class="text-lg sm:text-xl font-extrabold text-amber-300">
+                          ${v.vi}
+                        </div>
+                        <div class="text-xs font-mono text-slate-300">
+                          ${v.en} &bull; ${v.ipa}
+                        </div>
+                        <div class="bg-white/10 rounded-xl py-1.5 px-3 font-mono text-xs sm:text-sm text-emerald-300 font-bold border border-white/10">
+                          ${v.formulaHtml}
+                        </div>
+                        <div class="text-xs text-slate-200 leading-snug bg-black/35 rounded-xl p-2">
+                          <p class="font-semibold text-white">“${v.exEn}”</p>
+                          <p class="text-slate-400 mt-0.5">${v.exVi}</p>
+                        </div>
+                      </div>
+
+                      <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1.5 border-t border-white/15">
+                        <span>👆 ${state.langMode === 'vi' ? 'Chạm để lật lại mặt trước' : 'Click to flip back'}</span>
+                        <span class="font-bold text-purple-300">↺ Front</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Deck Controls -->
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <button type="button" data-action="prev-vocab" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold transition active:scale-95 shrink-0">
+                    &larr; ${state.langMode === 'vi' ? 'Trước' : 'Prev'}
+                  </button>
+                  <div class="flex items-center gap-1 flex-wrap justify-center">
+                    ${list.map((item, idx) => `
+                      <button type="button" data-action="select-vocab" data-idx="${idx}" class="w-6 h-6 rounded-lg text-[11px] font-extrabold transition ${idx === state.currentVocabIdx ? 'bg-purple-600 text-white scale-110 shadow-xs' : 'bg-slate-100 hover:bg-purple-100 text-slate-600'}">
+                        ${item.num}
+                      </button>
+                    `).join('')}
+                  </div>
+                  <button type="button" data-action="next-vocab" class="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold shadow-xs transition active:scale-95 shrink-0">
+                    ${state.langMode === 'vi' ? 'Tiếp' : 'Next'} &rarr;
+                  </button>
+                </div>
+              ` : `
+                <!-- All 8 Mini Flippable Cards Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  ${list.map((item, idx) => {
+                    const isFlipped = !!state.flippedGridCards[idx];
+                    return `
+                      <div data-action="flip-grid-card" data-idx="${idx}" class="cursor-pointer rounded-2xl p-3 border transition-all shadow-2xs hover:shadow-md ${isFlipped ? 'bg-slate-900 text-white border-purple-400' : 'bg-slate-50/90 hover:bg-purple-50/70 text-slate-900 border-slate-200'}">
+                        <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                          <span class="w-5 h-5 rounded-full ${item.badgeBg} text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">
+                            ${item.num}
+                          </span>
+                          <div class="flex items-center gap-1">
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${isFlipped ? 'bg-purple-600 text-white' : 'bg-slate-200/80 text-slate-600'}">
+                              ${isFlipped ? 'VI' : 'EN/IPA'}
+                            </span>
+                            <button type="button" data-action="speak-vocab" data-idx="${idx}" data-full="0" class="w-7 h-7 rounded-lg ${isFlipped ? 'bg-amber-400 text-slate-950' : 'bg-white border border-slate-200 text-indigo-700 hover:bg-indigo-600 hover:text-white'} flex items-center justify-center text-xs shadow-2xs transition" title="Pronounce">
+                              🔊
+                            </button>
+                          </div>
+                        </div>
+
+                        ${!isFlipped ? `
+                          <div>
+                            <div class="font-extrabold text-sm text-slate-900 leading-snug">${item.en}</div>
+                            <div class="text-[11px] font-mono text-purple-700 mt-0.5">${item.ipa}</div>
+                            <div class="mt-2 pt-1.5 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
+                              <span class="font-semibold text-slate-600">${state.langMode === 'en' ? 'Tap to flip' : item.vi}</span>
+                              <span class="text-purple-600 font-bold">↻</span>
+                            </div>
+                          </div>
+                        ` : `
+                          <div>
+                            <div class="font-extrabold text-sm text-amber-300 leading-snug">${item.vi}</div>
+                            <div class="text-[11px] font-mono text-emerald-300 mt-1">${item.formulaHtml}</div>
+                            <div class="text-[10px] text-slate-300 mt-1 leading-tight">${state.langMode === 'vi' ? item.exVi : item.exEn}</div>
+                          </div>
+                        `}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          `;
+        }
+
+        // 3. Interactive 3D Line & Circle + Two Intersecting Tangents Lab
+        if (sec.showLab) {
+          const isLineMode = state.labMode === 'line';
+          const R = state.radiusR;
+          const d = state.distD;
+          const diff = Number((d - R).toFixed(2));
+
+          let statusInfo = {
+            cls: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+            points: '1',
+            en: `TANGENT (d = ${d.toFixed(1)} = R = ${R.toFixed(1)}) → 1 common point (Point of tangency A, d ⊥ OA)`,
+            vi: `TIẾP XÚC (d = ${d.toFixed(1)} = R = ${R.toFixed(1)}) → 1 điểm chung (Tiếp điểm A, d ⊥ OA)`
+          };
+          if (diff < -0.05) {
+            statusInfo = {
+              cls: 'bg-rose-500/20 text-rose-300 border-rose-400/40',
+              points: '2',
+              en: `INTERSECTING / SECANT (d = ${d.toFixed(1)} < R = ${R.toFixed(1)}) → 2 distinct common points!`,
+              vi: `CẮT NHAU / CÁT TUYẾN (d = ${d.toFixed(1)} < R = ${R.toFixed(1)}) → 2 điểm chung phân biệt!`
+            };
+          } else if (diff > 0.05) {
+            statusInfo = {
+              cls: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
+              points: '0',
+              en: `EXTERNAL LINE (d = ${d.toFixed(1)} > R = ${R.toFixed(1)}) → 0 common points!`,
+              vi: `KHÔNG GIAO NHAU (d = ${d.toFixed(1)} > R = ${R.toFixed(1)}) → 0 điểm chung!`
+            };
+          }
+
+          // Two Intersecting Tangents Math
+          const OM = Math.max(R + 1.0, state.extOM);
+          const tangentLen = Math.sqrt(Math.max(0, OM * OM - R * R)).toFixed(2);
+          const halfAngleAOM = ((Math.acos(R / OM) * 180) / Math.PI).toFixed(1);
+          const halfAngleAMO = (90 - parseFloat(halfAngleAOM)).toFixed(1);
+
+          html += `
+            <div class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl p-4 shadow-lg border border-indigo-500/30 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                  ⭕ ${state.langMode === 'vi' ? 'Phòng thí nghiệm Đường thẳng & Tiếp tuyến 3D' : 'Interactive 3D Line & Tangent Lab'}
+                </span>
+                <div class="flex items-center bg-white/10 p-0.5 rounded-xl border border-white/15">
+                  <button type="button" data-action="set-lab-mode" data-mode="line" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${isLineMode ? 'bg-sky-500 text-white shadow-xs' : 'text-slate-300 hover:text-white'}">
+                    🔵 ${state.langMode === 'vi' ? 'Đường thẳng & (O)' : 'Line & Circle'}
+                  </button>
+                  <button type="button" data-action="set-lab-mode" data-mode="twoTangents" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${!isLineMode ? 'bg-emerald-500 text-slate-950 shadow-xs' : 'text-slate-300 hover:text-white'}">
+                    🟢 ${state.langMode === 'vi' ? '2 Tiếp tuyến cắt nhau' : '2 Intersecting Tangents'}
+                  </button>
+                </div>
+              </div>
+
+              ${isLineMode ? `
+                <!-- LINE & CIRCLE MODE -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" data-action="preset-d" data-d="${Math.max(1.0, R - 1.5).toFixed(1)}" class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold transition ${diff < -0.05 ? 'bg-rose-500 text-white' : 'bg-white/10 hover:bg-white/20 text-rose-300 border border-rose-400/30'}">
+                      d &lt; R (${state.langMode === 'vi' ? 'Cắt nhau' : 'Secant'})
+                    </button>
+                    <button type="button" data-action="preset-d" data-d="${R.toFixed(1)}" class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold transition ${Math.abs(diff) <= 0.05 ? 'bg-amber-400 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-amber-300 border border-amber-400/30'}">
+                      d = R (${state.langMode === 'vi' ? 'Tiếp xúc' : 'Tangent'})
+                    </button>
+                    <button type="button" data-action="preset-d" data-d="${(R + 1.5).toFixed(1)}" class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold transition ${diff > 0.05 ? 'bg-sky-500 text-white' : 'bg-white/10 hover:bg-white/20 text-sky-300 border border-sky-400/30'}">
+                      d &gt; R (${state.langMode === 'vi' ? 'Không giao' : 'External'})
+                    </button>
+                  </div>
+                  <button type="button" data-action="speak-lab-16" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold shrink-0">🔊 Read</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Khoảng cách d = OH:' : 'Distance d = OH:'}</span>
+                      <span class="math-font text-emerald-300">${d.toFixed(1)} cm</span>
+                    </div>
+                    <input type="range" id="slider-dist-d" min="0" max="6.5" step="0.5" value="${d}" class="w-full accent-emerald-400 cursor-pointer" />
+                  </div>
+
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Bán kính R:' : 'Radius R:'}</span>
+                      <span class="math-font text-indigo-300">${R.toFixed(1)} cm</span>
+                    </div>
+                    <input type="range" id="slider-radius-r" min="2.5" max="5" step="0.5" value="${R}" class="w-full accent-indigo-400 cursor-pointer" />
+                  </div>
+                </div>
+
+                <div class="rounded-xl px-3 py-2 border text-xs font-bold text-center ${statusInfo.cls}">
+                  ${state.langMode === 'vi' ? statusInfo.vi : statusInfo.en}
+                </div>
+              ` : `
+                <!-- TWO INTERSECTING TANGENTS MODE (MA, MB) -->
+                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] bg-white/10 rounded-xl px-3 py-2">
+                  <span class="font-bold text-purple-300">🟣 MA = MB (${state.langMode === 'vi' ? 'Hai tiếp tuyến bằng nhau' : 'Equal tangents'})</span>
+                  <span class="font-bold text-emerald-300">🟢 MO: ${state.langMode === 'vi' ? 'Tia phân giác' : 'Angle bisector'}</span>
+                  <button type="button" data-action="speak-lab-16" class="px-2.5 py-0.5 rounded bg-white/15 hover:bg-white/25 text-white font-bold">🔊 Read</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Khoảng cách OM:' : 'Distance OM:'}</span>
+                      <span class="math-font text-emerald-300">${OM.toFixed(1)} cm</span>
+                    </div>
+                    <input type="range" id="slider-ext-om" min="${(R + 1).toFixed(1)}" max="10" step="0.5" value="${OM}" class="w-full accent-emerald-400 cursor-pointer" />
+                  </div>
+
+                  <div class="bg-white/10 rounded-xl p-2.5">
+                    <div class="flex items-center justify-between text-xs font-bold mb-1">
+                      <span>${state.langMode === 'vi' ? 'Bán kính R:' : 'Radius R:'}</span>
+                      <span class="math-font text-indigo-300">${R.toFixed(1)} cm</span>
+                    </div>
+                    <input type="range" id="slider-radius-r" min="2.5" max="5" step="0.5" value="${R}" class="w-full accent-indigo-400 cursor-pointer" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 math-font text-xs text-center">
+                  <div class="bg-black/35 rounded-xl p-2 border border-purple-400/30">
+                    <span class="text-slate-400 text-[10px]">MA = MB = &radic;(OM&sup2;-R&sup2;)</span>
+                    <div class="font-extrabold text-purple-300 text-sm mt-0.5">${tangentLen} cm</div>
+                  </div>
+                  <div class="bg-black/35 rounded-xl p-2 border border-emerald-400/30">
+                    <span class="text-slate-400 text-[10px]">&ang;AMO = &ang;BMO</span>
+                    <div class="font-extrabold text-emerald-300 text-sm mt-0.5">${halfAngleAMO}&deg;</div>
+                  </div>
+                  <div class="bg-black/35 rounded-xl p-2 border border-amber-400/30">
+                    <span class="text-slate-400 text-[10px]">&ang;AOM = &ang;BOM</span>
+                    <div class="font-extrabold text-amber-300 text-sm mt-0.5">${halfAngleAOM}&deg;</div>
+                  </div>
+                </div>
+              `}
+            </div>
+          `;
+        }
+
+        // 4. Quick Check Practice Quiz
+        if (sec.showQuiz) {
+          html += `
+            <div class="bg-amber-50/90 rounded-2xl border border-amber-200 p-4 shadow-xs">
+              <h3 class="text-sm font-extrabold text-amber-900 mb-2.5 flex items-center gap-1.5">
+                <span>🎯</span>
+                <span>${state.langMode === 'vi' ? 'Kiểm tra nhanh (Quick Check)' : 'Quick Check Practice'}</span>
+              </h3>
+              <div class="space-y-3">
+                ${QUIZ_QUESTIONS.map((q, qIdx) => {
+                  const ans = state.quizAnswers[qIdx];
+                  return `
+                    <div class="bg-white rounded-xl p-3 border border-amber-100">
+                      <p class="text-xs font-bold text-slate-800 mb-2">
+                        ${state.langMode === 'vi' ? q.qVi : (state.langMode === 'bi' ? `${q.qEn} <span class="text-slate-500 font-normal">(${q.qVi})</span>` : q.qEn)}
+                      </p>
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                        ${q.options.map((opt, oIdx) => {
+                          let btnCls = 'px-2 py-1.5 rounded-lg border border-slate-200 hover:border-indigo-400 text-xs font-bold text-slate-700 bg-slate-50 transition';
+                          if (ans && ans.chosenIdx === oIdx) {
+                            btnCls = ans.isCorrect
+                              ? 'px-2 py-1.5 rounded-lg border border-emerald-600 text-xs font-bold text-white bg-emerald-500 transition'
+                              : 'px-2 py-1.5 rounded-lg border border-rose-600 text-xs font-bold text-white bg-rose-500 transition';
+                          }
+                          return `
+                            <button type="button" data-action="answer-quiz" data-q="${qIdx}" data-o="${oIdx}" class="${btnCls}">
+                              ${state.langMode === 'vi' ? opt.vi : opt.en}
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                      ${ans ? `
+                        <p class="mt-2 text-[11px] font-semibold ${ans.isCorrect ? 'text-emerald-700' : 'text-rose-600'}">
+                          ${ans.isCorrect
+                            ? (state.langMode === 'vi' ? q.expVi : q.expEn)
+                            : (state.langMode === 'vi' ? 'Chưa đúng, hãy thử chọn đáp án khác nhé!' : 'Not quite! Try another option.')}
+                        </p>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        bodyEl.innerHTML = html;
+
+        // Bind Range Sliders cleanly after DOM injection
+        const sliderD = document.getElementById('slider-dist-d');
+        if (sliderD) {
+          sliderD.addEventListener('input', (e) => {
+            state.distD = parseFloat(e.target.value);
+            rebuild3DGeometryModel();
+            renderDrawer();
+          });
+        }
+        const sliderR = document.getElementById('slider-radius-r');
+        if (sliderR) {
+          sliderR.addEventListener('input', (e) => {
+            state.radiusR = parseFloat(e.target.value);
+            if (state.extOM < state.radiusR + 1.0) {
+              state.extOM = Number((state.radiusR + 1.0).toFixed(1));
+            }
+            rebuild3DGeometryModel();
+            renderDrawer();
+          });
+        }
+        const sliderOM = document.getElementById('slider-ext-om');
+        if (sliderOM) {
+          sliderOM.addEventListener('input', (e) => {
+            state.extOM = parseFloat(e.target.value);
+            rebuild3DGeometryModel();
+            renderDrawer();
+          });
+        }
+      }
+
+      // =========================================================================
+      // 4. THREE.JS 3D SCENE (4 ISLANDS + 8 VOCAB PLAQUES + 3D LINE & TANGENT LAB)
+      // =========================================================================
+      let scene, camera, renderer, controls, raycaster, mouse;
+      let interactiveMeshes = [];
+      let nodeGroups = {};
+      let badgeElements = {};
+      let vocab3DPlaques = [];
+      let geo3DGroup = null;
+      let cameraTargetPos = new THREE.Vector3(-2.4, 5.1, 12.6);
+      let controlsTargetPos = new THREE.Vector3(1.4, 0, 0);
+      let isCameraTransitioning = false;
+
+      const NODE_CONFIGS = [
+        {
+          id: 'core',
+          pos: new THREE.Vector3(0, 0.7, 0),
+          camOffset: new THREE.Vector3(-2.4, 5.1, 12.6),
+          color: 0x4f46e5,
+          badgeColor: 'bg-indigo-600 text-white border-indigo-200',
+          labelEn: 'LESSON 16: LINE & CIRCLE',
+          labelVi: 'BÀI 16: ĐƯỜNG THẲNG & ĐƯỜNG TRÒN'
+        },
+        {
+          id: 'criterion',
+          pos: new THREE.Vector3(-4.5, 1.5, -2.1),
+          camOffset: new THREE.Vector3(-5.2, 3.4, 4.4),
+          color: 0xf97316,
+          badgeColor: 'bg-orange-500 text-white border-orange-200',
+          labelEn: '1. Tangent Criterion (d ⊥ OA)',
+          labelVi: '1. Dấu hiệu nhận biết tiếp tuyến'
+        },
+        {
+          id: 'positions',
+          pos: new THREE.Vector3(-3.9, -0.45, 3.4),
+          camOffset: new THREE.Vector3(-4.8, 1.9, 8.9),
+          color: 0x0ea5e9,
+          badgeColor: 'bg-sky-600 text-white border-sky-200',
+          labelEn: '2. 3 Relative Positions (d vs R)',
+          labelVi: '2. 3 Vị trí tương đối'
+        },
+        {
+          id: 'tangents',
+          pos: new THREE.Vector3(3.7, -0.4, 3.2),
+          camOffset: new THREE.Vector3(2.8, 1.9, 8.7),
+          color: 0x10b981,
+          badgeColor: 'bg-emerald-600 text-white border-emerald-200',
+          labelEn: '3. Two Tangents (MA = MB)',
+          labelVi: '3. Tính chất 2 tiếp tuyến cắt nhau'
+        },
+        {
+          id: 'vocab',
+          pos: new THREE.Vector3(3.9, 1.6, -2.3),
+          camOffset: new THREE.Vector3(3.0, 3.6, 4.1),
+          color: 0x9333ea,
+          badgeColor: 'bg-purple-600 text-white border-purple-200',
+          labelEn: '4. Vocab Flashcards (8)',
+          labelVi: '4. Thẻ Từ Vựng IPA (8)'
+        }
+      ];
+
+      function drawRoundedRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function fitCanvasText(ctx, text, maxWidth, startFontSize, fontFamily, fontWeight) {
+        let size = startFontSize;
+        while (size > 16) {
+          ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+          if (ctx.measureText(text).width <= maxWidth) break;
+          size -= 2;
+        }
+        return size;
+      }
+
+      function createCubeFaceTexture(mainText, subText, bgColor, accentColor) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = bgColor;
+        drawRoundedRectPath(ctx, 16, 16, 480, 480, 64);
+        ctx.fill();
+
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = accentColor;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        fitCanvasText(ctx, mainText, 410, 92, '"JetBrains Mono", monospace', 'bold');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mainText, 256, 215);
+
+        ctx.fillStyle = accentColor;
+        fitCanvasText(ctx, subText, 410, 36, '"Inter", sans-serif', 'bold');
+        ctx.fillText(subText, 256, 355);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createVocabPlaqueTexture(item, isHighlighted) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 280;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = isHighlighted ? '#fef9c3' : '#ffffff';
+        drawRoundedRectPath(ctx, 10, 10, 492, 260, 36);
+        ctx.fill();
+
+        ctx.lineWidth = isHighlighted ? 14 : 8;
+        ctx.strokeStyle = isHighlighted ? '#d97706' : '#9333ea';
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // English term (auto-fitted)
+        ctx.fillStyle = '#1e1b4b';
+        fitCanvasText(ctx, item.en, 450, 38, '"Inter", sans-serif', 'bold');
+        ctx.fillText(item.en, 256, 84);
+
+        // IPA phonetic (auto-fitted)
+        ctx.fillStyle = '#7e22ce';
+        fitCanvasText(ctx, item.ipa, 450, 26, '"JetBrains Mono", monospace', 'bold');
+        ctx.fillText(item.ipa, 256, 146);
+
+        // Vietnamese meaning
+        ctx.fillStyle = '#334155';
+        fitCanvasText(ctx, item.vi, 450, 28, '"Inter", sans-serif', '600');
+        ctx.fillText(item.vi, 256, 208);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function init3D() {
+        if (typeof THREE === 'undefined') {
+          showToast('Không thể tải thư viện 3D. Vui lòng kiểm tra kết nối mạng.');
+          return;
+        }
+
+        const container = document.getElementById('canvas-container');
+        scene = new THREE.Scene();
+
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.copy(cameraTargetPos);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        container.appendChild(renderer.domElement);
+
+        if (typeof THREE.OrbitControls !== 'undefined') {
+          controls = new THREE.OrbitControls(camera, renderer.domElement);
+          controls.enableDamping = true;
+          controls.dampingFactor = 0.06;
+          controls.target.copy(controlsTargetPos);
+          controls.minDistance = 4.5;
+          controls.maxDistance = 22;
+          controls.addEventListener('start', () => {
+            isCameraTransitioning = false;
+          });
+        }
+
+        // Lights
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+        dirLight.position.set(8, 14, 10);
+        scene.add(dirLight);
+
+        const pointLight = new THREE.PointLight(0x818cf8, 0.65, 25);
+        pointLight.position.set(0, 4, 0);
+        scene.add(pointLight);
+
+        // Floor Grid
+        const gridHelper = new THREE.GridHelper(22, 22, 0xcbd5e1, 0xe2e8f0);
+        gridHelper.position.y = -2.45;
+        scene.add(gridHelper);
+
+        build3DNodes();
+        build3DGeometryModel();
+        build3DNodeBadges();
+
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+        window.addEventListener('resize', onWindowResize);
+      }
+
+      function build3DNodes() {
+        NODE_CONFIGS.forEach(cfg => {
+          const group = new THREE.Group();
+          group.position.copy(cfg.pos);
+          group.userData.baseY = cfg.pos.y;
+
+          if (cfg.id === 'core') {
+            const tex = createCubeFaceTexture('d = R', 'LESSON 16', '#ffffff', '#4f46e5');
+            const mesh = new THREE.Mesh(
+              new THREE.BoxGeometry(1.75, 1.75, 1.75),
+              new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.08 })
+            );
+            mesh.userData = { nodeId: cfg.id };
+            group.add(mesh);
+            interactiveMeshes.push(mesh);
+
+            const ring1 = new THREE.Mesh(
+              new THREE.TorusGeometry(1.65, 0.05, 16, 64),
+              new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3 })
+            );
+            ring1.rotation.x = Math.PI / 3;
+            group.add(ring1);
+
+            const ring2 = new THREE.Mesh(
+              new THREE.TorusGeometry(1.85, 0.04, 16, 64),
+              new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 })
+            );
+            ring2.rotation.y = Math.PI / 4;
+            group.add(ring2);
+
+            group.userData.rings = [ring1, ring2];
+          } else {
+            // Platform Island
+            const island = new THREE.Mesh(
+              new THREE.CylinderGeometry(1.15, 0.9, 0.32, 32),
+              new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.3, metalness: 0.12 })
+            );
+            island.userData = { nodeId: cfg.id };
+            group.add(island);
+            interactiveMeshes.push(island);
+
+            // Floating Symbol Emblem
+            let sym = 'd ⊥ OA';
+            let sub = 'TANGENT';
+            if (cfg.id === 'positions') { sym = 'd vs R'; sub = '3 CASES'; }
+            if (cfg.id === 'tangents') { sym = 'MA = MB'; sub = 'BISECTOR'; }
+            if (cfg.id === 'vocab') { sym = '8 IPA'; sub = 'VOCAB'; }
+
+            const hexStr = '#' + cfg.color.toString(16).padStart(6, '0');
+            const emblemTex = createCubeFaceTexture(sym, sub, '#ffffff', hexStr);
+            const emblem = new THREE.Mesh(
+              new THREE.BoxGeometry(1.05, 1.05, 1.05),
+              new THREE.MeshStandardMaterial({ map: emblemTex, roughness: 0.25 })
+            );
+            emblem.position.y = 1.02;
+            emblem.userData = { nodeId: cfg.id };
+            group.add(emblem);
+            interactiveMeshes.push(emblem);
+            group.userData.emblem = emblem;
+
+            // Connection beam to central core
+            const beamGeo = new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(0, 0.7, 0),
+              cfg.pos
+            ]);
+            const beamMat = new THREE.LineBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.55 });
+            scene.add(new THREE.Line(beamGeo, beamMat));
+
+            // 8 Orbiting 3D Vocabulary Flashcards around Purple Island
+            if (cfg.id === 'vocab') {
+              build3DVocabPlaques(group);
+            }
+          }
+
+          scene.add(group);
+          nodeGroups[cfg.id] = group;
+        });
+      }
+
+      function build3DVocabPlaques(vocabGroup) {
+        vocab3DPlaques = [];
+        const list = LESSON_DATA.vocab.vocabList;
+        const radius = 2.08;
+
+        list.forEach((item, idx) => {
+          const angle = (idx / list.length) * Math.PI * 2;
+          const tex = createVocabPlaqueTexture(item, idx === state.currentVocabIdx);
+          const plaque = new THREE.Mesh(
+            new THREE.BoxGeometry(1.18, 0.65, 0.08),
+            new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.05 })
+          );
+          const baseY = 0.72 + (idx % 2) * 0.45;
+          plaque.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+          plaque.userData = {
+            nodeId: 'vocab',
+            vocabIdx: idx,
+            orbitAngle: angle,
+            orbitRadius: radius,
+            baseY: baseY
+          };
+          vocabGroup.add(plaque);
+          interactiveMeshes.push(plaque);
+          vocab3DPlaques.push(plaque);
+        });
+      }
+
+      function highlight3DVocabPlaque(selectedIdx) {
+        const list = LESSON_DATA.vocab.vocabList;
+        vocab3DPlaques.forEach((plaque, idx) => {
+          const isSel = idx === selectedIdx;
+          if (plaque.material.map) plaque.material.map.dispose();
+          plaque.material.map = createVocabPlaqueTexture(list[idx], isSel);
+          plaque.material.needsUpdate = true;
+          const s = isSel ? 1.24 : 1.0;
+          plaque.scale.set(s, s, s);
+        });
+      }
+
+      function createStrutBetween(p1, p2, radius, colorHex) {
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        if (len < 0.001) return new THREE.Group();
+        const geo = new THREE.CylinderGeometry(radius, radius, len, 16);
+        const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.1 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(p1).addScaledVector(dir, 0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+        return mesh;
+      }
+
+      function build3DGeometryModel() {
+        geo3DGroup = new THREE.Group();
+        geo3DGroup.position.set(0, -2.4, 0.4);
+        scene.add(geo3DGroup);
+        rebuild3DGeometryModel();
+      }
+
+      function rebuild3DGeometryModel() {
+        if (!geo3DGroup) return;
+        while (geo3DGroup.children.length > 0) {
+          const child = geo3DGroup.children[0];
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) child.material.dispose();
+          geo3DGroup.remove(child);
+        }
+
+        const scaleUnit = 0.42; // 4.0 cm -> 1.68 3D units
+        const r3D = state.radiusR * scaleUnit;
+        const pO = new THREE.Vector3(0, 0.06, 0);
+
+        // Base Circle (O; R) Torus Ring on XZ plane
+        const circleGeo = new THREE.TorusGeometry(r3D, 0.045, 16, 64);
+        circleGeo.rotateX(Math.PI / 2);
+        const circleMesh = new THREE.Mesh(
+          circleGeo,
+          new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.3 })
+        );
+        circleMesh.position.y = 0.05;
+        geo3DGroup.add(circleMesh);
+
+        // Translucent Circle Disk
+        const diskGeo = new THREE.CircleGeometry(r3D, 64);
+        diskGeo.rotateX(-Math.PI / 2);
+        const diskMesh = new THREE.Mesh(
+          diskGeo,
+          new THREE.MeshStandardMaterial({
+            color: 0xe0e7ff,
+            transparent: true,
+            opacity: 0.38,
+            side: THREE.DoubleSide
+          })
+        );
+        diskMesh.position.y = 0.01;
+        geo3DGroup.add(diskMesh);
+
+        // Centre Sphere O
+        const sphereO = new THREE.Mesh(
+          new THREE.SphereGeometry(0.1, 20, 20),
+          new THREE.MeshStandardMaterial({ color: 0x1e1b4b })
+        );
+        sphereO.position.copy(pO);
+        geo3DGroup.add(sphereO);
+
+        if (state.labMode === 'line') {
+          // LINE & CIRCLE 3D MODE: Horizontal line at distance d along +Z axis
+          const d3D = state.distD * scaleUnit;
+          const diff = state.distD - state.radiusR;
+
+          // Line color: Rose Red (Secant), Amber Gold (Tangent), Sky Blue (External)
+          const lineColor = diff < -0.05 ? 0xe11d48 : diff > 0.05 ? 0x0284c7 : 0xd97706;
+          const pLeft = new THREE.Vector3(-2.6, 0.06, d3D);
+          const pRight = new THREE.Vector3(2.6, 0.06, d3D);
+          geo3DGroup.add(createStrutBetween(pLeft, pRight, 0.048, lineColor));
+
+          // Perpendicular Distance Segment OH (Emerald Green)
+          const pH = new THREE.Vector3(0, 0.06, d3D);
+          if (d3D > 0.05) {
+            geo3DGroup.add(createStrutBetween(pO, pH, 0.036, 0x10b981));
+            // Right angle marker at H
+            const m = 0.2;
+            const r1 = new THREE.Vector3(m, 0.06, d3D);
+            const r2 = new THREE.Vector3(m, 0.06, d3D - m);
+            const r3 = new THREE.Vector3(0, 0.06, d3D - m);
+            geo3DGroup.add(createStrutBetween(r1, r2, 0.02, 0x334155));
+            geo3DGroup.add(createStrutBetween(r2, r3, 0.02, 0x334155));
+          }
+
+          // Radius R strut at -45 deg for comparison
+          const pRadEnd = new THREE.Vector3(r3D * Math.cos(-Math.PI / 4), 0.06, r3D * Math.sin(-Math.PI / 4));
+          geo3DGroup.add(createStrutBetween(pO, pRadEnd, 0.032, 0x4f46e5));
+
+          // Common Points (2 intersection points if d < R, 1 tangency point A if d = R)
+          if (diff < -0.05) {
+            const halfChord = Math.sqrt(Math.max(0, r3D * r3D - d3D * d3D));
+            const pInt1 = new THREE.Vector3(-halfChord, 0.08, d3D);
+            const pInt2 = new THREE.Vector3(halfChord, 0.08, d3D);
+            const ptGeo = new THREE.SphereGeometry(0.11, 20, 20);
+            const ptMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0xe11d48, emissiveIntensity: 0.25 });
+            const m1 = new THREE.Mesh(ptGeo, ptMat);
+            m1.position.copy(pInt1);
+            const m2 = new THREE.Mesh(ptGeo, ptMat);
+            m2.position.copy(pInt2);
+            geo3DGroup.add(m1);
+            geo3DGroup.add(m2);
+          } else if (Math.abs(diff) <= 0.05) {
+            const pTan = new THREE.Vector3(0, 0.08, r3D);
+            const mTan = new THREE.Mesh(
+              new THREE.SphereGeometry(0.12, 20, 20),
+              new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xd97706, emissiveIntensity: 0.3 })
+            );
+            mTan.position.copy(pTan);
+            geo3DGroup.add(mTan);
+          }
+        } else {
+          // TWO INTERSECTING TANGENTS MODE (MA, MB from External Point M along -X)
+          const om3D = Math.max(r3D + 0.35, state.extOM * scaleUnit);
+          const pM = new THREE.Vector3(-om3D, 0.06, 0);
+
+          // Angle theta = arccos(R / OM)
+          const cosTheta = Math.min(0.95, r3D / om3D);
+          const theta = Math.acos(cosTheta);
+
+          const pA = new THREE.Vector3(-r3D * Math.cos(theta), 0.06, -r3D * Math.sin(theta));
+          const pB = new THREE.Vector3(-r3D * Math.cos(theta), 0.06, r3D * Math.sin(theta));
+
+          // Tangents MA and MB (Purple)
+          geo3DGroup.add(createStrutBetween(pM, pA, 0.048, 0x9333ea));
+          geo3DGroup.add(createStrutBetween(pM, pB, 0.048, 0x9333ea));
+
+          // Radii OA and OB (Rose Red)
+          geo3DGroup.add(createStrutBetween(pO, pA, 0.036, 0xe11d48));
+          geo3DGroup.add(createStrutBetween(pO, pB, 0.036, 0xe11d48));
+
+          // Angle Bisector Line OM (Emerald Green)
+          geo3DGroup.add(createStrutBetween(pO, pM, 0.036, 0x10b981));
+
+          // Spheres at M, A, B
+          const meshM = new THREE.Mesh(
+            new THREE.SphereGeometry(0.12, 20, 20),
+            new THREE.MeshStandardMaterial({ color: 0x059669 })
+          );
+          meshM.position.copy(pM);
+          geo3DGroup.add(meshM);
+
+          const ptMat = new THREE.MeshStandardMaterial({ color: 0xd97706 });
+          const meshA = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 20), ptMat);
+          meshA.position.copy(pA);
+          const meshB = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 20), ptMat);
+          meshB.position.copy(pB);
+          geo3DGroup.add(meshA);
+          geo3DGroup.add(meshB);
+        }
+      }
+
+      function build3DNodeBadges() {
+        const layer = document.getElementById('labels-layer');
+        if (!layer) return;
+        layer.innerHTML = '';
+        badgeElements = {};
+
+        NODE_CONFIGS.forEach(cfg => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `node-badge px-3 py-1 rounded-full text-xs font-extrabold shadow-md border-2 ${cfg.badgeColor} whitespace-nowrap`;
+          btn.setAttribute('data-action', 'focus-node');
+          btn.setAttribute('data-node', cfg.id);
+          layer.appendChild(btn);
+          badgeElements[cfg.id] = btn;
+        });
+        update3DNodeBadges();
+      }
+
+      function update3DNodeBadges() {
+        NODE_CONFIGS.forEach(cfg => {
+          const el = badgeElements[cfg.id];
+          if (!el) return;
+          el.textContent = state.langMode === 'vi' ? cfg.labelVi : cfg.labelEn;
+        });
+      }
+
+      function focusNode(nodeId) {
+        state.activeNodeId = nodeId;
+        if (nodeId === 'tangents' && state.labMode !== 'twoTangents') {
+          state.labMode = 'twoTangents';
+          rebuild3DGeometryModel();
+        } else if ((nodeId === 'positions' || nodeId === 'criterion') && state.labMode !== 'line') {
+          state.labMode = 'line';
+          rebuild3DGeometryModel();
+        }
+
+        const targetNodeForCamera = nodeId === 'lab' ? 'core' : nodeId;
+        const cfg = NODE_CONFIGS.find(c => c.id === targetNodeForCamera);
+
+        if (cfg) {
+          cameraTargetPos.copy(cfg.camOffset);
+          const xOffset = window.innerWidth > 768 && state.drawerOpen ? 1.35 : 0;
+          controlsTargetPos.set(cfg.pos.x + xOffset, cfg.pos.y, cfg.pos.z);
+          isCameraTransitioning = true;
+        }
+
+        document.querySelectorAll('.node-nav-btn').forEach(btn => {
+          btn.classList.remove('ring-2', 'ring-offset-1', 'ring-indigo-500');
+        });
+        const navBtn = document.getElementById('nav-' + nodeId);
+        if (navBtn) {
+          navBtn.classList.add('ring-2', 'ring-offset-1', 'ring-indigo-500');
+        }
+
+        if (!state.drawerOpen) {
+          toggleDrawer();
+        }
+        renderDrawer();
+      }
+
+      function onCanvasPointerDown(event) {
+        if (!raycaster || !camera || !renderer) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+        if (hits.length > 0) {
+          const data = hits[0].object.userData;
+          if (!data || !data.nodeId) return;
+
+          if (typeof data.vocabIdx === 'number') {
+            state.vocabViewMode = 'deck';
+            state.currentVocabIdx = data.vocabIdx;
+            state.isDeckFlipped = false;
+            highlight3DVocabPlaque(data.vocabIdx);
+            focusNode('vocab');
+            if (state.autoRead) {
+              speakVocabItem(data.vocabIdx, false);
+            }
+            return;
+          }
+
+          focusNode(data.nodeId);
+          const sec = LESSON_DATA[data.nodeId];
+          if (sec && state.autoRead) {
+            speakText(state.langMode === 'vi' ? sec.titleVi : sec.titleEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+          }
+        }
+      }
+
+      function onWindowResize() {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      function updateProjectedBadges() {
+        if (!camera) return;
+        const tempV = new THREE.Vector3();
+        NODE_CONFIGS.forEach(cfg => {
+          const group = nodeGroups[cfg.id];
+          const el = badgeElements[cfg.id];
+          if (!group || !el) return;
+
+          tempV.copy(group.position);
+          tempV.y += cfg.id === 'core' ? 1.55 : 1.95;
+          tempV.project(camera);
+
+          if (tempV.z > 1) {
+            el.style.display = 'none';
+            return;
+          }
+          el.style.display = 'block';
+          const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+          const y = (-tempV.y * 0.5 + 0.5) * window.innerHeight;
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+        });
+      }
+
+      // =========================================================================
+      // 5. GLOBAL EVENT DELEGATION (ZERO INLINE ONCLICK SYNTAX ERRORS)
+      // =========================================================================
+      function setupEventDelegation() {
+        document.addEventListener('click', (event) => {
+          const target = event.target.closest('[data-action]');
+          if (!target) return;
+
+          const action = target.getAttribute('data-action');
+
+          if (action === 'set-lang') {
+            setLangMode(target.getAttribute('data-lang'));
+          } else if (action === 'toggle-rate') {
+            state.speechRate = state.speechRate === 1.0 ? 0.75 : 1.0;
+            document.getElementById('rate-label').textContent =
+              state.speechRate === 1.0 ? '1.0x' : '0.75x';
+            showToast(
+              state.speechRate === 0.75
+                ? '🐢 Chế độ đọc chậm luyện phát âm (0.75x)'
+                : '⚡ Tốc độ đọc tiêu chuẩn (1.0x)'
+            );
+          } else if (action === 'toggle-autoread') {
+            state.autoRead = !state.autoRead;
+            const btn = document.getElementById('btn-autoread');
+            const lbl = document.getElementById('autoread-label');
+            if (state.autoRead) {
+              btn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white border border-emerald-700 text-xs font-bold shadow-xs transition';
+              lbl.textContent = state.langMode === 'vi' ? 'Tự đọc: BẬT' : 'Auto: ON';
+            } else {
+              btn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold transition';
+              lbl.textContent = state.langMode === 'vi' ? 'Tự đọc: TẮT' : 'Auto: OFF';
+            }
+          } else if (action === 'reset-camera') {
+            focusNode('core');
+          } else if (action === 'toggle-drawer') {
+            toggleDrawer();
+          } else if (action === 'focus-node') {
+            const nId = target.getAttribute('data-node');
+            focusNode(nId);
+            const sec = LESSON_DATA[nId];
+            if (sec && state.autoRead) {
+              speakText(state.langMode === 'vi' ? sec.titleVi : sec.titleEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+            }
+          } else if (action === 'read-section') {
+            readCurrentSection();
+          } else if (action === 'speak-card') {
+            speakCardById(target.getAttribute('data-card-id'));
+          } else if (action === 'toggle-card-trans') {
+            const cId = target.getAttribute('data-card-id');
+            state.revealedCards[cId] = !state.revealedCards[cId];
+            renderDrawer();
+          } else if (action === 'vocab-mode') {
+            state.vocabViewMode = target.getAttribute('data-mode');
+            renderDrawer();
+          } else if (action === 'speak-vocab') {
+            event.stopPropagation();
+            const idx = parseInt(target.getAttribute('data-idx'), 10);
+            const isFull = target.getAttribute('data-full') === '1';
+            speakVocabItem(idx, isFull);
+          } else if (action === 'flip-deck-card') {
+            state.isDeckFlipped = !state.isDeckFlipped;
+            const cardEl = document.getElementById('active-flashcard');
+            if (cardEl) cardEl.classList.toggle('is-flipped', state.isDeckFlipped);
+            if (state.autoRead) {
+              const item = LESSON_DATA.vocab.vocabList[state.currentVocabIdx];
+              if (item) {
+                if (state.isDeckFlipped) {
+                  speakText(state.langMode === 'vi' ? `${item.vi}. ${item.exVi}` : item.exEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+                } else {
+                  speakText(item.en, 'en-US');
+                }
+              }
+            }
+          } else if (action === 'prev-vocab' || action === 'next-vocab' || action === 'select-vocab') {
+            const total = LESSON_DATA.vocab.vocabList.length;
+            if (action === 'prev-vocab') {
+              state.currentVocabIdx = (state.currentVocabIdx - 1 + total) % total;
+            } else if (action === 'next-vocab') {
+              state.currentVocabIdx = (state.currentVocabIdx + 1) % total;
+            } else {
+              state.currentVocabIdx = parseInt(target.getAttribute('data-idx'), 10);
+            }
+            state.isDeckFlipped = false;
+            highlight3DVocabPlaque(state.currentVocabIdx);
+            renderDrawer();
+            if (state.autoRead) {
+              speakVocabItem(state.currentVocabIdx, false);
+            }
+          } else if (action === 'flip-grid-card') {
+            const idx = parseInt(target.getAttribute('data-idx'), 10);
+            state.flippedGridCards[idx] = !state.flippedGridCards[idx];
+            renderDrawer();
+            if (state.autoRead) {
+              const item = LESSON_DATA.vocab.vocabList[idx];
+              if (item) {
+                if (state.flippedGridCards[idx]) {
+                  speakText(state.langMode === 'vi' ? `${item.vi}. ${item.exVi}` : item.exEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+                } else {
+                  speakText(item.en, 'en-US');
+                }
+              }
+            }
+          } else if (action === 'set-lab-mode') {
+            state.labMode = target.getAttribute('data-mode');
+            rebuild3DGeometryModel();
+            renderDrawer();
+          } else if (action === 'preset-d') {
+            state.distD = parseFloat(target.getAttribute('data-d'));
+            rebuild3DGeometryModel();
+            renderDrawer();
+          } else if (action === 'speak-lab-16') {
+            const R = state.radiusR;
+            const d = state.distD;
+            if (state.labMode === 'line') {
+              const relText =
+                d < R
+                  ? (state.langMode === 'vi' ? 'cắt nhau tại hai điểm phân biệt' : 'intersect at two distinct points')
+                  : d > R
+                  ? (state.langMode === 'vi' ? 'không giao nhau' : 'have no common points')
+                  : (state.langMode === 'vi' ? 'tiếp xúc nhau tại một tiếp điểm' : 'are tangent at one point of tangency');
+              speakText(
+                state.langMode === 'vi'
+                  ? `Với khoảng cách d bằng ${d} và bán kính R bằng ${R}, đường thẳng và đường tròn ${relText}.`
+                  : `With perpendicular distance d equal to ${d} and radius R equal to ${R}, the line and the circle ${relText}.`,
+                state.langMode === 'vi' ? 'vi-VN' : 'en-US'
+              );
+            } else {
+              const OM = Math.max(R + 1.0, state.extOM);
+              const tanLen = Math.sqrt(OM * OM - R * R).toFixed(2);
+              speakText(
+                state.langMode === 'vi'
+                  ? `Hai tiếp tuyến MA và MB cắt nhau tại M bằng nhau và có độ dài xấp xỉ ${tanLen} xăng-ti-mét.`
+                  : `Two intersecting tangents M A and M B are equal, each measuring approximately ${tanLen} centimeters.`,
+                state.langMode === 'vi' ? 'vi-VN' : 'en-US'
+              );
+            }
+          } else if (action === 'answer-quiz') {
+            const qIdx = parseInt(target.getAttribute('data-q'), 10);
+            const oIdx = parseInt(target.getAttribute('data-o'), 10);
+            const q = QUIZ_QUESTIONS[qIdx];
+            if (!q) return;
+            const isCorrect = !!q.options[oIdx].correct;
+            state.quizAnswers[qIdx] = { chosenIdx: oIdx, isCorrect };
+            renderDrawer();
+            if (isCorrect) {
+              speakText(state.langMode === 'vi' ? q.expVi : q.expEn, state.langMode === 'vi' ? 'vi-VN' : 'en-US');
+            }
+          }
+        });
+
+        // Keyboard shortcuts for Flashcard Deck navigation
+        window.addEventListener('keydown', (e) => {
+          if (state.activeNodeId === 'vocab' && state.vocabViewMode === 'deck') {
+            const total = LESSON_DATA.vocab.vocabList.length;
+            if (e.key === 'ArrowRight') {
+              state.currentVocabIdx = (state.currentVocabIdx + 1) % total;
+              state.isDeckFlipped = false;
+              highlight3DVocabPlaque(state.currentVocabIdx);
+              renderDrawer();
+              if (state.autoRead) speakVocabItem(state.currentVocabIdx, false);
+            } else if (e.key === 'ArrowLeft') {
+              state.currentVocabIdx = (state.currentVocabIdx - 1 + total) % total;
+              state.isDeckFlipped = false;
+              highlight3DVocabPlaque(state.currentVocabIdx);
+              renderDrawer();
+              if (state.autoRead) speakVocabItem(state.currentVocabIdx, false);
+            } else if (e.key === ' ') {
+              e.preventDefault();
+              state.isDeckFlipped = !state.isDeckFlipped;
+              const cardEl = document.getElementById('active-flashcard');
+              if (cardEl) cardEl.classList.toggle('is-flipped', state.isDeckFlipped);
+            }
+          }
+        });
+      }
+
+      // =========================================================================
+      // 6. ANIMATION LOOP & SAFE INITIALIZATION
+      // =========================================================================
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (!renderer || !scene || !camera) return;
+
+        const elapsed = clock.getElapsedTime();
+
+        NODE_CONFIGS.forEach((cfg, idx) => {
+          const group = nodeGroups[cfg.id];
+          if (!group) return;
+
+          const activeCamNode = state.activeNodeId === 'lab' ? 'core' : state.activeNodeId;
+          const isSelected = activeCamNode === cfg.id;
+          const targetScale = isSelected ? 1.13 : 1.0;
+          group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08);
+
+          group.position.y = group.userData.baseY + Math.sin(elapsed * 1.8 + idx) * 0.13;
+
+          if (cfg.id === 'core') {
+            group.children[0].rotation.y = elapsed * 0.38;
+            if (group.userData.rings) {
+              group.userData.rings[0].rotation.z = elapsed * 0.55;
+              group.userData.rings[1].rotation.x = elapsed * 0.45;
+            }
+          } else if (group.userData.emblem) {
+            group.userData.emblem.rotation.y = elapsed * 0.72 + idx;
+          }
+
+          if (cfg.id === 'vocab' && vocab3DPlaques.length > 0) {
+            vocab3DPlaques.forEach((plaque, pIdx) => {
+              const ang = plaque.userData.orbitAngle + elapsed * 0.24;
+              const r = plaque.userData.orbitRadius;
+              plaque.position.x = Math.cos(ang) * r;
+              plaque.position.z = Math.sin(ang) * r;
+              plaque.position.y = plaque.userData.baseY + Math.sin(elapsed * 2 + pIdx) * 0.1;
+              plaque.lookAt(camera.position);
+            });
+          }
+        });
+
+        if (isCameraTransitioning) {
+          camera.position.lerp(cameraTargetPos, 0.06);
+          if (controls) {
+            controls.target.lerp(controlsTargetPos, 0.06);
+          } else {
+            camera.lookAt(controlsTargetPos);
+          }
+          if (camera.position.distanceTo(cameraTargetPos) < 0.05) {
+            isCameraTransitioning = false;
+          }
+        }
+
+        if (controls) controls.update();
+        updateProjectedBadges();
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        setupEventDelegation();
+        init3D();
+        setLangMode('bi');
+        focusNode('core');
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
